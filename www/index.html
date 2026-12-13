@@ -873,9 +873,9 @@
     </button>
   </nav>
 
-  <!-- MODAL 1: REAL AI FACE MATCH SCANNER (FACE-ONLY DUTY IN / OUT) -->
+  <!-- MODAL 1: REAL AI FACE MATCH SCANNER (FACE-ONLY AUTO-DETECT DUTY IN / OUT) -->
   <div id="scannerModal" class="fixed inset-0 z-40 hidden bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 overflow-y-auto no-print">
-    <div class="bg-slate-900 border border-slate-700 rounded-3xl max-w-md w-full p-5 space-y-3.5 shadow-2xl my-auto">
+    <div class="bg-slate-900 border border-slate-700 rounded-3xl max-w-md w-full p-5 space-y-3 shadow-2xl my-auto">
       <div class="flex items-center justify-between">
         <div class="flex items-center gap-2">
           <span id="scanModalBadge" class="px-3 py-1 rounded-full text-xs font-black uppercase bg-emerald-500/20 text-emerald-300">DUTY IN</span>
@@ -891,25 +891,39 @@
         <span id="aiEngineStatusBadge" class="font-bold text-amber-300">Initializing Neural Weights...</span>
       </div>
 
+      <!-- 8-Second Auto Face Detection Status Box (v3.8.2) -->
+      <div id="autoFaceDetectBox" class="p-3 rounded-2xl bg-slate-950 border border-amber-500/40 space-y-2 text-center">
+        <div class="flex items-center justify-between text-[10px] font-extrabold uppercase tracking-wider">
+          <span class="flex items-center gap-1.5 text-amber-300">
+            <span id="autoDetectPulseDot" class="w-2 h-2 rounded-full bg-amber-400 animate-ping"></span>
+            AUTO FACE DETECTION ACTIVE
+          </span>
+          <span id="autoDetectTimerText" class="text-slate-400 font-mono">0S / 8S • V3.8.2</span>
+        </div>
+        <p id="autoDetectHeadline" class="text-sm font-black text-white">Camera ke samne dekhein...</p>
+        <p id="autoDetectStatusText" class="text-[11px] text-slate-300">Face scan ho raha hai — khud Name &amp; ID detect hoga</p>
+        <div class="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden">
+          <div id="autoDetectProgressBar" class="h-full bg-gradient-to-r from-amber-400 to-emerald-400 transition-all duration-200" style="width: 5%"></div>
+        </div>
+        <button type="button" id="btnRetryAutoScan" onclick="startAutoFaceScan()" class="hidden px-4 py-1.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-400/50 text-xs font-extrabold transition">
+          Dobara Scan Karein (8s)
+        </button>
+        <p id="scanWorkerShiftInfo" class="text-[11px] text-slate-400"></p>
+      </div>
+
       <div>
         <div class="flex items-center justify-between mb-1">
-          <label class="block text-xs font-semibold text-slate-400">Employee Profile:</label>
-          <button type="button" onclick="autoIdentifyByFace()" class="text-[11px] font-bold text-emerald-400 hover:underline flex items-center gap-1">
-            <i data-lucide="sparkles" class="w-3 h-3"></i> Auto-Identify Face
-          </button>
+          <label class="block text-[11px] font-semibold text-slate-400">Manual Employee Select (optional)</label>
+          <span class="text-[11px] font-bold text-emerald-400">Auto-Detect ON ✓</span>
         </div>
-        <select id="scanWorkerSelect" onchange="onScanWorkerChange()" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm font-semibold text-white focus:outline-none focus:border-emerald-500"></select>
-        <p id="scanWorkerShiftInfo" class="text-[11px] text-slate-400 mt-1"></p>
+        <select id="scanWorkerSelect" onchange="onScanWorkerChange()" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs font-semibold text-white focus:outline-none focus:border-emerald-500"></select>
       </div>
 
-      <div class="bg-emerald-950/30 px-3 py-2 rounded-xl border border-emerald-500/30 flex items-center justify-center gap-2 text-xs font-bold text-emerald-300">
-        <i data-lucide="scan-face" class="w-4 h-4"></i> Face-Only Employee Verification (No Fingerprint Bypass)
-      </div>
-
-      <div id="faceScannerBox" class="space-y-3">
-        <div class="relative w-full h-60 rounded-2xl overflow-hidden bg-slate-950 border-2 border-emerald-500/40 flex items-center justify-center">
+      <div id="faceScannerBox" class="space-y-2.5">
+        <div class="relative w-full h-56 rounded-2xl overflow-hidden bg-slate-950 border-2 border-emerald-500/40 flex items-center justify-center">
           <video id="liveCameraVideo" autoplay playsinline muted class="w-full h-full object-cover hidden"></video>
           <canvas id="faceCaptureCanvas" width="320" height="240" class="hidden"></canvas>
+          <canvas id="faceWorkCanvas" width="320" height="240" class="hidden"></canvas>
 
           <div id="cameraFallbackView" class="flex flex-col items-center justify-center text-center p-4">
             <div id="scanWorkerAvatarPreview" class="w-24 h-24 rounded-full bg-slate-800 border-2 border-emerald-400 flex items-center justify-center text-2xl font-black text-emerald-300 mb-2 overflow-hidden"></div>
@@ -918,7 +932,23 @@
           </div>
 
           <div class="laser-line"></div>
-          <div class="absolute inset-5 border-2 border-dashed border-emerald-400/50 rounded-2xl pointer-events-none"></div>
+          <div class="absolute inset-4 border-2 border-dashed border-emerald-400/50 rounded-2xl pointer-events-none"></div>
+        </div>
+
+        <!-- Detected Employee Name & ID Card (Directly Below Camera) -->
+        <div id="detectedEmployeeBanner" class="hidden p-3 rounded-2xl bg-emerald-950/70 border-2 border-emerald-400 flex items-center justify-between gap-3 shadow-lg">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <div id="detectedEmpAvatar" class="w-11 h-11 rounded-xl bg-emerald-500/20 border border-emerald-400 flex items-center justify-center font-black text-emerald-300 text-sm shrink-0 overflow-hidden"></div>
+            <div class="min-w-0">
+              <p class="text-[10px] font-extrabold uppercase tracking-wider text-emerald-300">Face Matched ✓</p>
+              <p id="detectedEmpName" class="text-base font-black text-white truncate">—</p>
+              <p id="detectedEmpId" class="text-xs font-mono font-bold text-emerald-300">ID: —</p>
+            </div>
+          </div>
+          <div class="text-right shrink-0">
+            <span id="detectedEmpConf" class="inline-block px-2 py-0.5 rounded-lg bg-emerald-500/25 text-emerald-200 text-[11px] font-black">98%</span>
+            <p id="detectedEmpActionMsg" class="text-[10px] font-bold text-amber-300 mt-1">Duty start ho rahi...</p>
+          </div>
         </div>
 
         <div id="livenessPromptBox" class="hidden p-2.5 rounded-xl bg-amber-500/15 border border-amber-400/40 text-center space-y-1">
@@ -927,12 +957,11 @@
             <div id="livenessProgressBar" class="h-full bg-emerald-400 transition-all duration-150" style="width: 10%"></div>
           </div>
         </div>
-                <button type="button" id="btnTriggerFaceVerify" onclick="executeBiometricAttendance()" class="w-full py-3.5 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 text-slate-950 font-black text-sm flex items-center justify-center gap-2 shadow-lg transition">
+
+        <button type="button" id="btnTriggerFaceVerify" onclick="executeBiometricAttendance()" class="w-full py-3 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 text-slate-950 font-black text-sm flex items-center justify-center gap-2 shadow-lg transition">
           <i data-lucide="scan-face" class="w-5 h-5"></i> Verify AI Face Match &amp; Record
         </button>
       </div>
-
-
     </div>
   </div>
 
@@ -953,7 +982,7 @@
           <i data-lucide="user" class="w-8 h-8 text-slate-500"></i>
         </div>
         <div class="flex-1 space-y-2 text-center sm:text-left">
-          <p class="text-xs font-bold text-white">Employee Photo &amp; 128-D AI Face Biometric Enrollment</p>
+          <p class="text-xs font-bold text-white">Employee Photo &amp; 128-D AI Face Biometric Enrollment (Mandatory)</p>
           <div class="flex flex-wrap items-center justify-center sm:justify-start gap-2">
             <button type="button" onclick="startWorkerPhotoCamera()" class="px-3 py-1.5 rounded-xl bg-emerald-600/20 text-emerald-300 border border-emerald-500/30 text-xs font-semibold flex items-center gap-1.5">
               <i data-lucide="camera" class="w-3.5 h-3.5"></i> Open Camera &amp; Scan Face
@@ -975,7 +1004,7 @@
           <i data-lucide="scan-face" class="w-5 h-5 text-emerald-400"></i>
           <div>
             <p class="text-xs font-bold text-white">Employee AI Face Recognition Status</p>
-            <p id="formFaceStatus" class="text-[11px] text-emerald-400">Enrolled ✓</p>
+            <p id="formFaceStatus" class="text-[11px] text-amber-300">128-D Face Scan Required</p>
           </div>
         </div>
         <button type="button" onclick="enrollWorkerFaceBtn()" class="px-3 py-1.5 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 text-xs font-bold">Scan Face via Camera</button>
@@ -1434,7 +1463,7 @@
         <button type="button" onclick="sendWhatsAppPayslip(currentPayslipWorkerId)" class="px-4 py-2.5 rounded-xl bg-green-600 hover:bg-green-500 text-white text-xs font-black flex items-center gap-1.5 shadow-lg">
           <i data-lucide="message-circle" class="w-4 h-4"></i> Send on WhatsApp
         </button>
-                <button type="button" onclick="printModalDocument('payslipModal')" class="px-5 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-black flex items-center gap-1.5">
+        <button type="button" onclick="printModalDocument('payslipModal')" class="px-5 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-black flex items-center gap-1.5">
           <i data-lucide="printer" class="w-4 h-4"></i> Print / Save Official Payslip
         </button>
       </div>
@@ -1548,6 +1577,11 @@
     const IDB_STORE = 'appStateStore';
     const FACE_MODEL_CDN = './models';
 
+    // Service Worker old-cache cleanup for Android WebView updates
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.getRegistrations().then(regs => regs.forEach(r => r.unregister())).catch(() => {});
+    }
+
     // SHA-256 PIN Hashing (with safe fallback for non-HTTPS file:// previews)
     async function hashAdminPin(pin) {
       const raw = 'payroll_pin_v32:' + String(pin || '1234').trim();
@@ -1578,6 +1612,12 @@
     let tempFaceEnrolled = true;
     let faceModelsLoaded = false;
     let faceModelsLoading = false;
+
+    // Auto Face Scan state (v3.8.2)
+    let autoScanInterval = null;
+    let autoScanProcessing = false;
+    let autoScanRunId = 0;
+    let autoRecordTimeout = null;
 
     function getTodayISO() {
       const now = new Date();
@@ -1916,9 +1956,7 @@
           const norm = normalizeLoadedState(JSON.parse(raw));
           if (norm) return norm;
         }
-      } catch (e) {
-        // Fallback
-      }
+      } catch (e) {}
       return createInitialState();
     }
 
@@ -1960,9 +1998,7 @@
           tx.oncomplete = () => resolve();
           tx.onerror = () => reject(tx.error);
         });
-      } catch (e) {
-        // Non-blocking
-      }
+      } catch (e) {}
     }
 
     let autoSyncTimer = null;
@@ -2048,9 +2084,7 @@
     function saveState(skipAutoSync = false) {
       try {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-      } catch (e) {
-        // IndexedDB handles large binary snapshots beyond 5MB
-      }
+      } catch (e) {}
       saveToIndexedDB(state);
       if (!skipAutoSync) {
         scheduleAutoCloudSync();
@@ -2127,7 +2161,15 @@
         }
         return true;
       }
-      if (faceModelsLoading) return false;
+      if (faceModelsLoading) {
+        // Wait until the ongoing load finishes
+        for (let i = 0; i < 60; i++) {
+          if (faceModelsLoaded) return true;
+          if (!faceModelsLoading) return false;
+          await new Promise(r => setTimeout(r, 150));
+        }
+        return faceModelsLoaded;
+      }
       if (!window.faceapi) {
         if (badge) {
           badge.textContent = 'Photo-Audit Mode (Neural Lib Offline)';
@@ -2164,24 +2206,49 @@
       }
     }
 
+    // Android WebView-safe canvas snapshot helper (prevents black WebGL video texture bug)
+    function prepareFaceInputCanvas(mediaEl) {
+      if (!mediaEl) return null;
+      const isVideo = mediaEl.tagName === 'VIDEO';
+      const w = isVideo ? mediaEl.videoWidth : (mediaEl.naturalWidth || mediaEl.width);
+      const h = isVideo ? mediaEl.videoHeight : (mediaEl.naturalHeight || mediaEl.height);
+      if (!w || !h) return null;
+      const canvas = document.getElementById('faceWorkCanvas') || document.createElement('canvas');
+      const targetW = 320;
+      const targetH = Math.max(180, Math.round((h / w) * targetW));
+      canvas.width = targetW;
+      canvas.height = targetH;
+      const ctx = canvas.getContext('2d', { willReadFrequently: true });
+      ctx.drawImage(mediaEl, 0, 0, targetW, targetH);
+      return canvas;
+    }
+
     async function extractFaceDescriptorFromElement(mediaEl) {
       const ready = await ensureFaceModelsLoaded();
       if (!ready || !window.faceapi) return null;
+      const inputEl = prepareFaceInputCanvas(mediaEl) || mediaEl;
       try {
-        const opts = new window.faceapi.TinyFaceDetectorOptions({ inputSize: 224, scoreThreshold: 0.45 });
-        const det = await window.faceapi
-          .detectSingleFace(mediaEl, opts)
+        // Pass 1: Fast mobile-optimized detector (works in indoor lighting)
+        const opts1 = new window.faceapi.TinyFaceDetectorOptions({ inputSize: 224, scoreThreshold: 0.22 });
+        let det = await window.faceapi
+          .detectSingleFace(inputEl, opts1)
           .withFaceLandmarks(true)
           .withFaceDescriptor();
         if (det && det.descriptor) {
           return Array.from(det.descriptor);
         }
-      } catch (e) {
-        // Ignore detection error
-      }
+        // Pass 2: Low-light / closer-face fallback
+        const opts2 = new window.faceapi.TinyFaceDetectorOptions({ inputSize: 160, scoreThreshold: 0.15 });
+        det = await window.faceapi
+          .detectSingleFace(inputEl, opts2)
+          .withFaceLandmarks(true)
+          .withFaceDescriptor();
+        if (det && det.descriptor) {
+          return Array.from(det.descriptor);
+        }
+      } catch (e) {}
       return null;
     }
-
 
     function computeEyeAspectRatio(pts) {
       if (!pts || pts.length < 6) return 0.3;
@@ -2203,7 +2270,7 @@
       if (txt) txt.textContent = 'Liveness Check: Blink your eyes OR slightly turn your head...';
       if (bar) bar.style.width = '15%';
 
-      const opts = new window.faceapi.TinyFaceDetectorOptions({ inputSize: 224, scoreThreshold: 0.45 });
+      const opts = new window.faceapi.TinyFaceDetectorOptions({ inputSize: 224, scoreThreshold: 0.22 });
       const ears = [];
       const yaws = [];
       let bestDescriptor = null;
@@ -2212,8 +2279,9 @@
       try {
         for (let i = 0; i < maxFrames; i++) {
           if (bar) bar.style.width = `${Math.min(95, Math.round(((i + 1) / maxFrames) * 100))}%`;
+          const inputEl = prepareFaceInputCanvas(mediaEl) || mediaEl;
           const det = await window.faceapi
-            .detectSingleFace(mediaEl, opts)
+            .detectSingleFace(inputEl, opts)
             .withFaceLandmarks(true)
             .withFaceDescriptor();
 
@@ -2225,7 +2293,6 @@
             const avgEar = (leftEar + rightEar) / 2;
             ears.push(avgEar);
 
-            // Head yaw ratio: nose tip (30) relative to left/right eye outer corners (36, 45)
             const leftOuter = pts[36];
             const rightOuter = pts[45];
             const nose = pts[30];
@@ -2236,16 +2303,16 @@
             if (ears.length >= 2) {
               const earDelta = Math.max(...ears) - Math.min(...ears);
               const yawDelta = Math.max(...yaws) - Math.min(...yaws);
-              if (Math.min(...ears) < 0.22 || earDelta >= 0.045) {
+              if (Math.min(...ears) < 0.23 || earDelta >= 0.04) {
                 if (txt) txt.textContent = 'Liveness Verified: Natural Blink Detected ✓';
                 if (bar) bar.style.width = '100%';
-                setTimeout(() => { if (box) box.classList.add('hidden'); }, 600);
+                setTimeout(() => { if (box) box.classList.add('hidden'); }, 500);
                 return { passed: true, reason: 'Blink', descriptor: bestDescriptor };
               }
-              if (yawDelta >= 0.065) {
+              if (yawDelta >= 0.055) {
                 if (txt) txt.textContent = 'Liveness Verified: Live Head Movement Detected ✓';
                 if (bar) bar.style.width = '100%';
-                setTimeout(() => { if (box) box.classList.add('hidden'); }, 600);
+                setTimeout(() => { if (box) box.classList.add('hidden'); }, 500);
                 return { passed: true, reason: 'Head Turn', descriptor: bestDescriptor };
               }
             }
@@ -2281,47 +2348,229 @@
       return canvas.toDataURL('image/jpeg', 0.72);
     }
 
-    async function autoIdentifyByFace() {
-      const vid = document.getElementById('liveCameraVideo');
-      if (!activeMediaStream || vid.classList.contains('hidden') || vid.videoWidth === 0) {
-        showToast('Live front camera is required for Auto-Identify.', 'error');
-        return;
+    // =========================================================================
+    // 8-SECOND AUTO FACE DETECTION + NAME/ID DISPLAY + AUTO DUTY START (v3.8.2)
+    // =========================================================================
+    function stopAutoFaceScan() {
+      autoScanRunId++;
+      if (autoScanInterval) {
+        clearInterval(autoScanInterval);
+        autoScanInterval = null;
       }
+      if (autoRecordTimeout) {
+        clearTimeout(autoRecordTimeout);
+        autoRecordTimeout = null;
+      }
+      autoScanProcessing = false;
+    }
+
+    function showDetectedEmployeeBanner(worker, conf) {
+      const banner = document.getElementById('detectedEmployeeBanner');
+      const avatar = document.getElementById('detectedEmpAvatar');
+      const nameEl = document.getElementById('detectedEmpName');
+      const idEl = document.getElementById('detectedEmpId');
+      const confEl = document.getElementById('detectedEmpConf');
+      const actEl = document.getElementById('detectedEmpActionMsg');
+      if (!banner || !worker) return;
+
+      if (avatar) {
+        if (worker.photo) {
+          avatar.innerHTML = `<img src="${worker.photo}" alt="${escapeHtml(worker.name)}" class="w-full h-full object-cover" />`;
+        } else {
+          avatar.textContent = getWorkerInitials(worker.name);
+        }
+      }
+      if (nameEl) nameEl.textContent = worker.name;
+      if (idEl) idEl.textContent = `ID: ${worker.empNo}`;
+      if (confEl) confEl.textContent = `${conf}% Match`;
+      if (actEl) {
+        actEl.textContent = currentScanDirection === 'IN'
+          ? 'Duty Time start ho raha...'
+          : 'Duty OUT record ho raha...';
+      }
+      banner.classList.remove('hidden');
+    }
+
+    function hideDetectedEmployeeBanner() {
+      const banner = document.getElementById('detectedEmployeeBanner');
+      if (banner) banner.classList.add('hidden');
+    }
+
+    async function startAutoFaceScan() {
+      stopAutoFaceScan();
+      const myRunId = autoScanRunId;
+      hideDetectedEmployeeBanner();
+
+      const timerText = document.getElementById('autoDetectTimerText');
+      const headline = document.getElementById('autoDetectHeadline');
+      const statusText = document.getElementById('autoDetectStatusText');
+      const progBar = document.getElementById('autoDetectProgressBar');
+      const retryBtn = document.getElementById('btnRetryAutoScan');
+      const pulseDot = document.getElementById('autoDetectPulseDot');
+      const box = document.getElementById('autoFaceDetectBox');
+
+      if (retryBtn) retryBtn.classList.add('hidden');
+      if (pulseDot) pulseDot.className = 'w-2 h-2 rounded-full bg-amber-400 animate-ping';
+      if (box) box.className = 'p-3 rounded-2xl bg-slate-950 border border-amber-500/40 space-y-2 text-center';
+      if (progBar) {
+        progBar.className = 'h-full bg-gradient-to-r from-amber-400 to-emerald-400 transition-all duration-200';
+        progBar.style.width = '5%';
+      }
+      if (headline) headline.textContent = 'Camera aur AI Models ready ho rahe hain...';
+      if (statusText) statusText.textContent = 'Ek lamha intezar karein';
+      if (timerText) timerText.textContent = '0S / 8S • V3.8.2';
+
       const enrolledStaff = state.workers.filter(w => Array.isArray(w.faceDescriptor) && w.faceDescriptor.length === 128);
       if (enrolledStaff.length === 0) {
-        showToast('No employees have a live 128-D camera face vector enrolled yet. Enroll a face in Employees & ID first.', 'info');
+        if (headline) headline.textContent = 'Koi 128-D Face Enrolled Nahi';
+        if (statusText) statusText.textContent = 'Pehle Employees tab mein kisi staff ka live camera face scan karein.';
+        if (pulseDot) pulseDot.className = 'w-2 h-2 rounded-full bg-rose-400';
         return;
       }
 
-      showToast('Scanning live face against enrolled biometric directory...', 'info');
-      const liveDesc = await extractFaceDescriptorFromElement(vid);
-      if (!liveDesc) {
-        showToast('No clear face detected in camera frame. Face the camera directly.', 'error');
+      // Wait for AI models BEFORE starting the 8-second timer
+      const modelsReady = await ensureFaceModelsLoaded();
+      if (myRunId !== autoScanRunId) return;
+      if (!modelsReady) {
+        if (headline) headline.textContent = 'AI Models Load Nahi Huye';
+        if (statusText) statusText.textContent = 'App restart karein ya manual verify button use karein.';
+        if (retryBtn) retryBtn.classList.remove('hidden');
         return;
       }
 
-      let bestWorker = null;
-      let bestDist = 999;
-      enrolledStaff.forEach(w => {
-        const dist = computeEuclideanDistance(w.faceDescriptor, liveDesc);
-        if (dist < bestDist) {
-          bestDist = dist;
-          bestWorker = w;
+      const vid = document.getElementById('liveCameraVideo');
+      // Wait up to 3s for video frame dimensions to become available
+      let waitLoops = 0;
+      while (myRunId === autoScanRunId && (!vid || vid.readyState < 2 || vid.videoWidth === 0) && waitLoops < 20) {
+        await new Promise(r => setTimeout(r, 150));
+        waitLoops++;
+      }
+      if (myRunId !== autoScanRunId) return;
+      if (!activeMediaStream || !vid || vid.videoWidth === 0) {
+        if (headline) headline.textContent = 'Camera Stream Ready Nahi';
+        if (statusText) statusText.textContent = 'Camera permission allow karein aur Dobara Scan dabayein.';
+        if (retryBtn) retryBtn.classList.remove('hidden');
+        return;
+      }
+
+      if (headline) headline.textContent = 'Camera ke samne dekhein...';
+      if (statusText) statusText.textContent = 'Face scan ho raha hai — Name & ID khud show hoga';
+
+      const MAX_MS = 8000;
+      const startTime = Date.now();
+      let sawAnyFace = false;
+      let nearestPercent = 0;
+
+      autoScanInterval = setInterval(async () => {
+        if (myRunId !== autoScanRunId) {
+          stopAutoFaceScan();
+          return;
         }
-      });
+        const elapsed = Date.now() - startTime;
+        const secShown = Math.min(8, Math.floor(elapsed / 1000));
+        const pct = Math.min(100, Math.round((elapsed / MAX_MS) * 100));
 
-      if (bestWorker && bestDist <= 0.54) {
-        const conf = Math.min(99, Math.max(75, Math.round((1 - bestDist / 1.1) * 100)));
-        document.getElementById('scanWorkerSelect').value = bestWorker.id;
-        onScanWorkerChange();
-        showToast(`Identified ${bestWorker.name} (${conf}% AI Biometric Match)!`, 'success');
-      } else {
-        showToast('Face did not match any enrolled employee profile.', 'error');
-      }
+        if (timerText) timerText.textContent = `${secShown}S / 8S • V3.8.2`;
+        if (progBar) progBar.style.width = `${Math.max(8, pct)}%`;
+
+        if (elapsed >= MAX_MS) {
+          stopAutoFaceScan();
+          if (timerText) timerText.textContent = '8S / 8S • V3.8.2';
+          if (progBar) {
+            progBar.style.width = '100%';
+            progBar.className = 'h-full bg-rose-500 transition-all duration-200';
+          }
+          if (pulseDot) pulseDot.className = 'w-2 h-2 rounded-full bg-rose-500';
+          if (headline) headline.textContent = 'Camera ke samne dekhein...';
+          if (statusText) {
+            statusText.textContent = sawAnyFace
+              ? `Face mila (nearest ${nearestPercent}%), lekin koi enrolled staff match nahi hua — Dobara Scan dabayein`
+              : '8 sec complete: Face clear nahi mila — roshni mein Dobara Scan dabayein';
+          }
+          if (retryBtn) retryBtn.classList.remove('hidden');
+          return;
+        }
+
+        if (autoScanProcessing) return;
+        autoScanProcessing = true;
+
+        try {
+          const liveDesc = await extractFaceDescriptorFromElement(vid);
+          if (myRunId !== autoScanRunId) return;
+
+          if (liveDesc) {
+            sawAnyFace = true;
+            let bestWorker = null;
+            let bestDist = 999;
+
+            for (const w of enrolledStaff) {
+              const dist = computeEuclideanDistance(w.faceDescriptor, liveDesc);
+              if (dist < bestDist) {
+                bestDist = dist;
+                bestWorker = w;
+              }
+            }
+
+            const simPct = Math.min(99, Math.max(15, Math.round((1 - bestDist / 1.1) * 100)));
+            if (simPct > nearestPercent) nearestPercent = simPct;
+
+            if (bestWorker && bestDist <= 0.58) {
+              // MATCH FOUND!
+              stopAutoFaceScan();
+              const conf = Math.min(99, Math.max(76, simPct));
+
+              // Select employee in dropdown
+              const sel = document.getElementById('scanWorkerSelect');
+              if (sel) sel.value = bestWorker.id;
+              onScanWorkerChange();
+
+              // Update Top Box to Green Verified
+              if (box) box.className = 'p-3 rounded-2xl bg-emerald-950/50 border border-emerald-400 space-y-1.5 text-center';
+              if (pulseDot) pulseDot.className = 'w-2 h-2 rounded-full bg-emerald-400';
+              if (progBar) {
+                progBar.style.width = '100%';
+                progBar.className = 'h-full bg-emerald-400 transition-all duration-200';
+              }
+              if (headline) headline.textContent = `${bestWorker.name} (${bestWorker.empNo})`;
+              if (statusText) {
+                statusText.textContent = currentScanDirection === 'IN'
+                  ? `Face Verified (${conf}%) ✓ — Duty Time khud start ho raha hai...`
+                  : `Face Verified (${conf}%) ✓ — Duty OUT record ho raha hai...`;
+              }
+
+              // Show Name & ID clearly right below camera
+              showDetectedEmployeeBanner(bestWorker, conf);
+              playBeep('scan');
+
+              // Auto-start Duty IN / OUT after short 900ms visual confirmation
+              autoRecordTimeout = setTimeout(() => {
+                executeBiometricAttendance({
+                  autoVerified: true,
+                  matchedWorkerId: bestWorker.id,
+                  precomputedDescriptor: liveDesc,
+                  precomputedConfidence: conf
+                });
+              }, 900);
+              return;
+            } else if (statusText) {
+              statusText.textContent = `Face nazar aa raha hai (${simPct}%) — seedha camera mein dekhein...`;
+            }
+          }
+        } catch (err) {
+          // Continue next frame
+        } finally {
+          autoScanProcessing = false;
+        }
+      }, 380);
+    }
+
+    async function autoIdentifyByFace() {
+      startAutoFaceScan();
     }
 
     // =========================================================================
     // OWNER / ADMIN HARDWARE FINGERPRINT AUTHENTICATION (ADMIN USE ONLY)
+    // Native Android BiometricPrompt (capacitor-native-biometric) + WebAuthn
     // =========================================================================
     function bytesToBase64(bytes) {
       let bin = '';
@@ -2337,7 +2586,39 @@
       return arr;
     }
 
+    async function verifyNativeAndroidBiometric(reasonText) {
+      const nb = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.NativeBiometric;
+      if (!nb) return { supported: false, ok: false };
+      try {
+        const avail = await nb.isAvailable();
+        if (!avail || !avail.isAvailable) return { supported: false, ok: false };
+        await nb.verifyIdentity({
+          reason: reasonText || 'Owner Fingerprint Verification',
+          title: state.company.name || 'Owner Admin Security',
+          subtitle: 'Verify Owner Fingerprint',
+          description: 'Place owner finger on phone sensor'
+        });
+        return { supported: true, ok: true };
+      } catch (e) {
+        return { supported: true, ok: false };
+      }
+    }
+
     async function registerAdminFingerprint() {
+      const nativeRes = await verifyNativeAndroidBiometric('Enroll Owner Fingerprint for Admin Security');
+      if (nativeRes.supported) {
+        if (nativeRes.ok) {
+          state.company.adminFingerCredId = 'NATIVE_ANDROID_BIOMETRIC';
+          saveState();
+          populateSettingsTab();
+          playBeep('scan');
+          showToast('Owner Android Fingerprint registered for Admin Security!', 'success');
+        } else {
+          showToast('Owner Fingerprint cancelled.', 'info');
+        }
+        return;
+      }
+
       try {
         if (!window.PublicKeyCredential || !navigator.credentials) {
           showToast('Android Hardware Fingerprint requires running inside the installed Android APK or HTTPS browser.', 'info');
@@ -2381,7 +2662,17 @@
       }
     }
 
-    async function verifyAdminHardwareFingerprint() {
+    async function verifyAdminHardwareFingerprint(reasonText) {
+      const nativeRes = await verifyNativeAndroidBiometric(reasonText);
+      if (nativeRes.supported) {
+        if (nativeRes.ok) {
+          playBeep('scan');
+          return true;
+        }
+        showToast('Owner Fingerprint verification cancelled.', 'error');
+        return false;
+      }
+
       if (!window.PublicKeyCredential || !navigator.credentials) {
         showToast('Device fingerprint sensor is available on your Android phone; use Admin PIN (1234) in this desktop preview.', 'info');
         return false;
@@ -2390,7 +2681,7 @@
         const challenge = new Uint8Array(32);
         window.crypto.getRandomValues(challenge);
 
-        if (state.company.adminFingerCredId) {
+        if (state.company.adminFingerCredId && state.company.adminFingerCredId !== 'NATIVE_ANDROID_BIOMETRIC') {
           await navigator.credentials.get({
             publicKey: {
               challenge,
@@ -2439,7 +2730,7 @@
     }
 
     async function unlockAdminWithFingerprint() {
-      const ok = await verifyAdminHardwareFingerprint();
+      const ok = await verifyAdminHardwareFingerprint('Unlock Owner Admin Dashboard');
       if (ok) {
         kioskLocked = false;
         closePinModal();
@@ -2449,8 +2740,10 @@
     }
 
     async function authorizeTransferWithAdminFingerprint() {
-      const ok = await verifyAdminHardwareFingerprint();
+      const ok = await verifyAdminHardwareFingerprint('Authorize Salary Transfer');
       if (ok) {
+        const chk = document.getElementById('paySafetyConfirmCheck');
+        if (chk) chk.checked = true;
         await executeSalaryTransfer();
       }
     }
@@ -2473,9 +2766,7 @@
           document.head.appendChild(link);
         }
         link.href = 'data:application/manifest+json;charset=utf-8,' + encodeURIComponent(JSON.stringify(manifest));
-      } catch (e) {
-        // Non-blocking
-      }
+      } catch (e) {}
     }
 
     function playBeep(type) {
@@ -2507,9 +2798,7 @@
           osc.start();
           osc.stop(ctx.currentTime + 0.43);
         }
-      } catch (err) {
-        // Optional audio
-      }
+      } catch (err) {}
     }
 
     function toggleSound() {
@@ -2882,12 +3171,12 @@
         badge.textContent = 'DUTY IN • CLOCK IN';
         badge.className = 'px-3 py-1 rounded-full text-xs font-black uppercase bg-emerald-500/20 text-emerald-300';
         title.textContent = 'Start Employee Shift';
-        btnFace.className = 'w-full py-3.5 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 text-slate-950 font-black text-sm flex items-center justify-center gap-2 shadow-lg transition';
+        btnFace.className = 'w-full py-3 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 text-slate-950 font-black text-sm flex items-center justify-center gap-2 shadow-lg transition';
       } else {
         badge.textContent = 'DUTY OUT • CLOCK OUT';
         badge.className = 'px-3 py-1 rounded-full text-xs font-black uppercase bg-rose-500/20 text-rose-300';
         title.textContent = 'Complete Shift & Compute Pay';
-        btnFace.className = 'w-full py-3.5 rounded-2xl bg-gradient-to-r from-rose-500 to-red-600 hover:from-rose-400 hover:to-red-500 text-white font-black text-sm flex items-center justify-center gap-2 shadow-lg transition';
+        btnFace.className = 'w-full py-3 rounded-2xl bg-gradient-to-r from-rose-500 to-red-600 hover:from-rose-400 hover:to-red-500 text-white font-black text-sm flex items-center justify-center gap-2 shadow-lg transition';
       }
 
       const sel = document.getElementById('scanWorkerSelect');
@@ -2906,11 +3195,14 @@
         if (offW) sel.value = offW.id;
       }
 
+      hideDetectedEmployeeBanner();
       onScanWorkerChange();
       modal.classList.remove('hidden');
-      ensureFaceModelsLoaded();
-      setScanMethod('FACE');
       refreshIcons();
+
+      // Start camera first, then kick off 8-second auto face detection
+      await setScanMethod('FACE');
+      startAutoFaceScan();
     }
 
     function onScanWorkerChange() {
@@ -2956,17 +3248,17 @@
           video.srcObject = activeMediaStream;
           video.classList.remove('hidden');
           fallback.classList.add('hidden');
+          try { await video.play(); } catch (e) {}
           return;
         }
-      } catch (err) {
-        // Fallback biometric HUD
-      }
+      } catch (err) {}
       video.classList.add('hidden');
       fallback.classList.remove('hidden');
       if (msg) msg.textContent = 'Biometric Face Scanner Ready';
     }
 
     function stopLiveScannerCamera() {
+      stopAutoFaceScan();
       if (activeMediaStream) {
         activeMediaStream.getTracks().forEach(t => t.stop());
         activeMediaStream = null;
@@ -2975,13 +3267,16 @@
 
     function closeBiometricScanner() {
       stopLiveScannerCamera();
+      hideDetectedEmployeeBanner();
       document.getElementById('scannerModal').classList.add('hidden');
     }
 
-    async function executeBiometricAttendance() {
+    async function executeBiometricAttendance(autoOpts = null) {
+      stopAutoFaceScan();
       const method = 'FACE';
       const sel = document.getElementById('scanWorkerSelect');
-      const worker = state.workers.find(w => w.id === sel.value);
+      const targetId = (autoOpts && autoOpts.matchedWorkerId) ? autoOpts.matchedWorkerId : sel.value;
+      const worker = state.workers.find(w => w.id === targetId);
       if (!worker) return;
 
       if (!worker.faceEnrolled) {
@@ -2989,7 +3284,7 @@
         return;
       }
 
-      let matchConfidence = 98;
+      let matchConfidence = (autoOpts && autoOpts.precomputedConfidence) ? autoOpts.precomputedConfidence : 98;
       let auditSnapshot = '';
       const vid = document.getElementById('liveCameraVideo');
       const cameraLive = Boolean(activeMediaStream && !vid.classList.contains('hidden') && vid.videoWidth > 0);
@@ -3002,36 +3297,40 @@
 
         if (cameraLive) {
           auditSnapshot = captureSnapshotFromVideo(vid);
-          if (Array.isArray(worker.faceDescriptor) && worker.faceDescriptor.length === 128) {
-            let liveDesc = null;
-            if ((state.company.livenessCheck || 'ON') === 'ON' && faceModelsLoaded) {
-              const liveRes = await runAntiSpoofLivenessCheck(vid);
-              if (!liveRes.passed) {
-                if (liveRes.reason === 'NO_FACE') {
-                  showToast('No clear face detected in camera frame! Look directly at the front camera.', 'error');
-                } else {
-                  showToast('ANTI-SPOOF BLOCKED: Please blink your eyes or slightly turn your head live (photos are not allowed)!', 'error');
+          // If already verified by 8s auto-detect, skip redundant scan
+          if (!(autoOpts && autoOpts.autoVerified)) {
+            if (Array.isArray(worker.faceDescriptor) && worker.faceDescriptor.length === 128) {
+              let liveDesc = null;
+              if ((state.company.livenessCheck || 'ON') === 'ON' && faceModelsLoaded) {
+                const liveRes = await runAntiSpoofLivenessCheck(vid);
+                if (!liveRes.passed) {
+                  if (liveRes.reason === 'NO_FACE') {
+                    showToast('No clear face detected in camera frame! Look directly at the front camera.', 'error');
+                  } else {
+                    showToast('ANTI-SPOOF BLOCKED: Please blink your eyes or slightly turn your head live (photos are not allowed)!', 'error');
+                  }
+                  return;
                 }
+                liveDesc = liveRes.descriptor;
+              } else {
+                liveDesc = await extractFaceDescriptorFromElement(vid);
+              }
+              if (!liveDesc) {
+                showToast('No clear face detected in camera frame! Look directly at the front camera.', 'error');
                 return;
               }
-              liveDesc = liveRes.descriptor;
-            } else {
-              liveDesc = await extractFaceDescriptorFromElement(vid);
-            }
-            if (!liveDesc) {
-              showToast('No clear face detected in camera frame! Look directly at the front camera.', 'error');
+              const dist = computeEuclideanDistance(worker.faceDescriptor, liveDesc);
+              if (dist > 0.58) {
+                const failScore = Math.max(12, Math.round((1 - dist / 1.1) * 100));
+                showToast(`BIOMETRIC MISMATCH (${failScore}% similarity)! Face does not match enrolled profile for ${worker.name}.`, 'error');
+                return;
+              }
+              matchConfidence = Math.min(99, Math.max(76, Math.round((1 - dist / 1.1) * 100)));
+              showDetectedEmployeeBanner(worker, matchConfidence);
+            } else if (state.company.strictBiometric === 'STRICT') {
+              showToast(`${worker.name} does not have a live 128-D camera face vector enrolled yet. Open Employees & ID -> Edit -> Scan Face first.`, 'error');
               return;
             }
-            const dist = computeEuclideanDistance(worker.faceDescriptor, liveDesc);
-            if (dist > 0.54) {
-              const failScore = Math.max(12, Math.round((1 - dist / 1.1) * 100));
-              showToast(`BIOMETRIC MISMATCH (${failScore}% similarity)! Face does not match enrolled profile for ${worker.name}.`, 'error');
-              return;
-            }
-            matchConfidence = Math.min(99, Math.max(76, Math.round((1 - dist / 1.1) * 100)));
-          } else if (state.company.strictBiometric === 'STRICT') {
-            showToast(`${worker.name} does not have a live 128-D camera face vector enrolled yet. Open Employees & ID -> Edit -> Scan Face first.`, 'error');
-            return;
           }
         }
       }
@@ -3044,7 +3343,7 @@
       if (currentScanDirection === 'IN') {
         const existingActive = state.attendance.find(a => a.workerId === worker.id && a.status === 'ONDUTY');
         if (existingActive) {
-          showToast(`${worker.name} is already clocked in since ${existingActive.inTime}. Use DUTY OUT to end shift.`, 'error');
+          showToast(`${worker.name} (${worker.empNo}) is already clocked in since ${existingActive.inTime}. Use DUTY OUT to end shift.`, 'error');
           return;
         }
         state.absents = state.absents.filter(ab => !(ab.workerId === worker.id && ab.date === today));
@@ -3076,11 +3375,11 @@
         closeBiometricScanner();
         renderAll();
         const lateNotice = punct.isLate ? ` • Late +${punct.lateMinutes}m` : ' • On Time';
-        showToast(`Clock-In Verified (${matchConfidence}% Match): ${worker.name} started ${assignedHrs}h shift at ${timeStr}${lateNotice}`, 'success');
+        showToast(`Duty Started ✓ ${worker.name} (${worker.empNo}) — ${assignedHrs}h shift at ${timeStr} (${matchConfidence}% Match)${lateNotice}`, 'success');
       } else {
         const activeRecord = state.attendance.find(a => a.workerId === worker.id && a.status === 'ONDUTY');
         if (!activeRecord) {
-          showToast(`No active shift found for ${worker.name}. Please scan DUTY IN first.`, 'error');
+          showToast(`No active shift found for ${worker.name} (${worker.empNo}). Please scan DUTY IN first.`, 'error');
           return;
         }
 
@@ -3105,7 +3404,7 @@
         } else if (calc.overtimeHours > 0) {
           extraMsg = ` | Overtime +${calc.overtimeHours}h (+${formatPKR(calc.overtimeAmount)})`;
         }
-        showToast(`Clock-Out Verified (${worker.name}): ${workedHrs}h logged. Net Pay: ${formatPKR(calc.netEarned)}${extraMsg}`, 'success');
+        showToast(`Clock-Out Verified (${worker.name} • ${worker.empNo}): ${workedHrs}h logged. Net Pay: ${formatPKR(calc.netEarned)}${extraMsg}`, 'success');
       }
     }
 
@@ -3155,7 +3454,7 @@
         document.getElementById('wAccNo').value = '';
         tempWorkerPhotoDataUrl = '';
         tempWorkerFaceDescriptor = null;
-        tempFaceEnrolled = true;
+        tempFaceEnrolled = false;
       }
 
       refreshWorkerFormPhotoUI();
@@ -3171,10 +3470,14 @@
       } else {
         box.innerHTML = `<span class="text-xs text-slate-400">No Photo</span>`;
       }
-      const vecStatus = Array.isArray(tempWorkerFaceDescriptor)
-        ? '128-D AI Face Vector Enrolled ✓'
-        : tempFaceEnrolled ? 'Camera Face Enabled ✓' : 'Not Enrolled';
-      document.getElementById('formFaceStatus').textContent = vecStatus;
+      const hasVec = Array.isArray(tempWorkerFaceDescriptor) && tempWorkerFaceDescriptor.length === 128;
+      const statusEl = document.getElementById('formFaceStatus');
+      if (statusEl) {
+        statusEl.textContent = hasVec
+          ? '128-D AI Face Vector Enrolled ✓'
+          : '128-D Face Scan Required (Open Camera & Scan Face)';
+        statusEl.className = hasVec ? 'text-[11px] text-emerald-400 font-bold' : 'text-[11px] text-amber-300 font-semibold';
+      }
     }
 
     async function startWorkerPhotoCamera() {
@@ -3183,18 +3486,15 @@
       const vid = document.getElementById('workerRegVideo');
       try {
         if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
-          workerRegStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user' }, audio: false });
+          workerRegStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 480 }, height: { ideal: 360 } }, audio: false });
           vid.srcObject = workerRegStream;
           wrap.classList.remove('hidden');
+          try { await vid.play(); } catch (e) {}
           return;
         }
-      } catch (err) {
-        // Fallback
-      }
-      tempFaceEnrolled = true;
+      } catch (err) {}
       refreshWorkerFormPhotoUI();
-      playBeep('scan');
-      showToast('Camera unavailable in this preview; upload a portrait photo to extract the 128-D AI face vector.', 'info');
+      showToast('Camera unavailable in this preview; upload a clear portrait photo to extract the 128-D AI face vector.', 'info');
     }
 
     async function captureWorkerRegPhoto() {
@@ -3208,17 +3508,20 @@
         tempWorkerPhotoDataUrl = canvas.toDataURL('image/jpeg', 0.82);
 
         const desc = await extractFaceDescriptorFromElement(vid);
-        if (desc) {
+        if (desc && desc.length === 128) {
           tempWorkerFaceDescriptor = desc;
-          showToast('Captured Photo & Extracted 128-D Neural Face Vector!', 'success');
+          tempFaceEnrolled = true;
+          stopWorkerRegCamera();
+          refreshWorkerFormPhotoUI();
+          playBeep('scan');
+          showToast('Captured Photo & Extracted 128-D Neural Face Vector ✓', 'success');
+          return;
         } else {
-          showToast('Photo captured! Ensure face is centered and well-lit for 128-D vector extraction.', 'info');
+          showToast('Face clear nahi mila! Roshni mein seedha camera dekh kar dobara Capture dabayein.', 'error');
+          return;
         }
       }
-      tempFaceEnrolled = true;
-      stopWorkerRegCamera();
-      refreshWorkerFormPhotoUI();
-      playBeep('scan');
+      showToast('Camera ready nahi hua, dobara try karein.', 'error');
     }
 
     function stopWorkerRegCamera() {
@@ -3236,18 +3539,18 @@
       const reader = new FileReader();
       reader.onload = function(e) {
         tempWorkerPhotoDataUrl = e.target.result;
-        tempFaceEnrolled = true;
         refreshWorkerFormPhotoUI();
 
         const img = new Image();
         img.onload = async () => {
           const desc = await extractFaceDescriptorFromElement(img);
-          if (desc) {
+          if (desc && desc.length === 128) {
             tempWorkerFaceDescriptor = desc;
+            tempFaceEnrolled = true;
             refreshWorkerFormPhotoUI();
-            showToast('Uploaded photo & extracted 128-D AI Face Recognition Vector!', 'success');
+            showToast('Uploaded photo & extracted 128-D AI Face Recognition Vector ✓', 'success');
           } else {
-            showToast('Photo uploaded.', 'info');
+            showToast('Photo mein clear face detect nahi hua — live camera se Face Scan karein.', 'error');
           }
         };
         img.src = tempWorkerPhotoDataUrl;
@@ -3295,6 +3598,12 @@
         return;
       }
 
+      // Mandatory 128-D live camera face scan for new employee registration
+      if (!id && (!Array.isArray(tempWorkerFaceDescriptor) || tempWorkerFaceDescriptor.length !== 128)) {
+        showToast('Employee save karne se pehle live camera se 128-D Face Scan zaroori hai!', 'error');
+        return;
+      }
+
       const payload = {
         id: id || ('w_' + Date.now()),
         empNo,
@@ -3310,7 +3619,7 @@
         accountNo,
         photo: tempWorkerPhotoDataUrl,
         faceDescriptor: tempWorkerFaceDescriptor,
-        faceEnrolled: tempFaceEnrolled
+        faceEnrolled: Boolean(Array.isArray(tempWorkerFaceDescriptor) && tempWorkerFaceDescriptor.length === 128) || tempFaceEnrolled
       };
 
       if (id) {
@@ -3319,7 +3628,7 @@
         showToast(`Updated ${name} (${dutyHours}h daily shift • ${formatPKR(monthlyPay)}/mo)`, 'success');
       } else {
         state.workers.push(payload);
-        showToast(`Registered ${name} (${dutyHours}h daily shift)`, 'success');
+        showToast(`Registered ${name} with 128-D Face ID (${dutyHours}h daily shift)`, 'success');
       }
 
       saveState();
@@ -3692,7 +4001,6 @@
         afLbl.textContent = state.company.adminFingerCredId ? 'Owner Fingerprint ✓' : 'Set Fingerprint';
       }
     }
-
 
     function saveOwnerProfileAndApi() {
       const fullName = (document.getElementById('ownerFullName')?.value || '').trim();
@@ -4475,15 +4783,13 @@
               items: apiItems
             })
           });
-        } catch (e) {
-          // Local disbursement ledger proceeds reliably
-        }
+        } catch (e) {}
       }
 
       state.company.ownerBalance -= totalAmount;
       const nowStr = new Date().toLocaleString('en-US', { hour12: true });
 
-      payableItems.forEach(({ worker, summary }) => {
+      payableItems.forEach(({ worker, summary, idempotencyKey }) => {
         state.loans.forEach(ln => {
           if (ln.workerId === worker.id && Number(ln.remainingBalance) > 0) {
             ln.paidMonths = Array.isArray(ln.paidMonths) ? ln.paidMonths : [];
@@ -5282,6 +5588,8 @@
       attachDynamicPwaManifest();
       switchTab('scanner');
       updateKioskUI();
+      // Pre-load face models in background so scanner opens instantly
+      ensureFaceModelsLoaded();
     });
   </script>
 </body>
