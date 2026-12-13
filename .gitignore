@@ -1,0 +1,11 @@
+node_modules/
+android/
+dist/
+*.apk
+*.db
+backend/.env
+backend/__pycache__/
+backend/tenant_dbs/
+__pycache__/
+*.pyc
+.DS_Store
